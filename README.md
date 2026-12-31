@@ -89,7 +89,7 @@ Write requests require `Authorization: Bearer <DASHBOARD_UPDATE_TOKEN>`, explici
 
 Both write routes are safe to repeat:
 
-- Republishing a board raises the board version and supersedes the previous one, while reusing the `cards` and `races` rows for the same meeting and race. A race therefore keeps one row across every version of the board that names it, and `last_observed_at` moves forward to the newest observation in the payload, never backwards.
+- Republishing a board raises the board version and supersedes the previous one, while reusing the `cards` and `races` rows for the same meeting and race. A race therefore keeps one row across every version of the board that names it, and `last_observed_at` moves forward to the newest observation in the payload, never backwards. Reuse is a read followed by a write, so what stops two concurrent republications of one meeting from each inserting a row for it is the unique index underneath. That index comes from migration `0002`; on a database that has not taken it the route refuses the publication outright, naming the migration, rather than publishing a duplicate.
 - Re-closing a day overwrites that day's `daily_performance` row and revises any lesson it names in place. A lesson is identified by its date and title, and keeps the id of its first approval. This requires migration `0002`; on a database that has not taken it, a close naming a lesson is refused outright rather than duplicated. Lessons approved on that date by an earlier close and left out of a later one are not deleted.
 - A payload that names the same lesson twice, or publishes the same horse in the same race twice, is rejected with 422.
 
@@ -112,9 +112,11 @@ wrangler d1 migrations apply DB --remote
 `dist/server/wrangler.json` points at the files above; the `database_id` in
 that generated config is the Sites placeholder, so the command must run where
 the real `DB` binding resolves. `0002` is the one that matters most: it creates
-the unique indexes the natural-key controls depend on, and
+the unique indexes the natural-key controls depend on. Without it
 `app/api/v1/daily-close/route.ts` names `(lesson_date, title)` in an
-`ON CONFLICT` clause that SQLite rejects without it. Confirm with:
+`ON CONFLICT` clause that SQLite rejects, and `app/api/v1/publish/route.ts`
+refuses every publication rather than risk a duplicate meeting, because its own
+reuse of `cards` and `races` has no index to make it atomic. Confirm with:
 
 ```
 wrangler d1 execute DB --remote --command \
