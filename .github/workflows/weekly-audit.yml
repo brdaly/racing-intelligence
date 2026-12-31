@@ -1,0 +1,86 @@
+name: Weekly dependency audit
+
+on:
+  schedule:
+    - cron: '27 13 * * 1'
+
+permissions:
+  contents: read
+
+concurrency: weekly-dependency-audit
+
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      counts: ${{ steps.summary.outputs.counts }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.19.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.2
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit all locked dependencies
+        id: summary
+        shell: bash
+        run: |
+          status=0
+          pnpm audit --json > "$RUNNER_TEMP/audit.json" || status=$?
+          # A nonzero exit can mean findings. Incomplete results must never clear the issue.
+          counts=$(jq -ce --argjson status "$status" '
+            select(.error == null) | .metadata.vulnerabilities
+            | [.info, .low, .moderate, .high, .critical]
+            | select(all(.[]; type == "number" and . >= 0 and floor == .))
+            | select(($status == 0) or ($status == 1 and add > 0))
+          ' "$RUNNER_TEMP/audit.json")
+          echo "counts=$counts" >> "$GITHUB_OUTPUT"
+          echo "Findings (info, low, moderate, high, critical) $counts" >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Maintain one audit issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNTS: ${{ needs.audit.outputs.counts }}
+        run: |
+          issues="repos/$GITHUB_REPOSITORY/issues"
+          marker="<!-- weekly-dependency-audit -->"
+          number=$(gh api --paginate "$issues?state=all&per_page=100" |
+            jq -sr --arg marker "$marker" '
+              [ .[][] | select(.pull_request == null and .user.login == "github-actions[bot]")
+                | select((.body // "") | startswith($marker)) ][0].number // empty')
+          state=open
+          total=$(jq -er 'add' <<< "$COUNTS")
+          if [[ $total == 0 ]]; then
+            [[ -n "$number" ]] || exit 0
+            state=closed
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body=$(printf '%s\n[Weekly audit of main](%s)\n\nFindings (info, low, moderate, high, critical) %s' "$marker" "$url" "$COUNTS")
+          if [[ -n "$number" ]]; then
+            gh api --silent -X PATCH "$issues/$number" -f state="$state" -f body="$body"
+          else
+            gh api --silent -X POST "$issues" -f title="Weekly dependency audit" -f body="$body"
+          fi

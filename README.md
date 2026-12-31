@@ -68,7 +68,7 @@ pnpm test
 pnpm build
 ```
 
-GitHub Actions runs all validation checks for pushes to `main` and pull requests, including security audits.
+GitHub Actions checks the application and runs `pnpm run audit:prod` on pull requests and pushes to `main`. The [weekly audit](.github/workflows/weekly-audit.yml) includes build tools. Run `pnpm audit` locally to see all findings.
 
 ## API surface
 

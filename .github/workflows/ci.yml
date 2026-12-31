@@ -87,10 +87,6 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run audit:prod
 
-      - name: Audit all dependencies
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm run audit
-
   # Preserve the existing required-check name and require both independent jobs.
   validate:
     if: ${{ always() }}
