@@ -13,7 +13,8 @@ overrides:
   "fast-uri@>=3.0.0 <3.1.9": 3.1.9 # GHSA-qw65-cvwx-89v3, GHSA-58mr-gqgx-xq4g, GHSA-hrr3-gc8f-f4qj
   "fflate@>=0.7.0 <0.7.5": 0.7.5 # GHSA-px8p-9vwx-vf98
   "esbuild@<0.24.3": 0.25.12 # GHSA-67mh-4wv8-2f99
-  "js-yaml@<4.3.2": 4.3.2 # GHSA-2883-xcg3-v3hh
+  "js-yaml@<4.3.3": 4.3.3 # GHSA-2883-xcg3-v3hh, GHSA-2xrw-5p2q-h55j
   "sharp@<0.35.5": 0.35.5 # GHSA-wq5f-xc86-pv6w
   "source-map-js@<1.2.2": 1.2.2 # GHSA-68fv-2mgg-jv7q
+  "ws@>=8.0.0 <8.23.4": 8.23.4 # GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525
   "zod@>=4.0.0 <4.6.6": 4.6.6 # GHSA-mrhx-c7xc-m3w5
