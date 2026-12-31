@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { validatePublishPayload } from '@/lib/publication-validation';
+import { NATURAL_KEY_MIGRATION, missingPublishIndexes } from '@/lib/schema-prerequisites';
 import { isAuthorized, jsonError } from '@/lib/server-auth';
-import { commitGovernedWrite } from '@/lib/update-runs';
+import { commitGovernedWrite, recordRefusedRun } from '@/lib/update-runs';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,27 @@ export async function POST(request: Request) {
 
   const runId = crypto.randomUUID();
   const startedAt = new Date().toISOString();
+
+  // Checked before anything is written, because the control this route relies
+  // on to stop a concurrent republish duplicating a meeting is a unique index
+  // that migration 0002 creates and nothing here applies. Without it the write
+  // below succeeds and answers 201 having forked the history of a race, so the
+  // only safe answer on a database that has not taken 0002 is to refuse.
+  const missingIndexes = await missingPublishIndexes(env.DB);
+  if (missingIndexes.length > 0) {
+    await recordRefusedRun(env.DB, {
+      runId,
+      runType: 'board_publish',
+      startedAt,
+      inputAsOf: payload.dataAsOf,
+      errorSummary: `Schema prerequisite absent: migration ${NATURAL_KEY_MIGRATION} not applied.`,
+    });
+    return jsonError(
+      `Publication refused: the database is missing the natural-key indexes migration ${NATURAL_KEY_MIGRATION} creates (${missingIndexes.join(', ')}). Apply it with \`wrangler d1 migrations apply DB --remote\` and publish again.`,
+      503,
+    );
+  }
+
   try {
     const versionRow = await env.DB.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM board_snapshots WHERE board_date = ?').bind(payload.boardDate).first<{ version: number }>();
     const version = Number(versionRow?.version ?? 0) + 1;

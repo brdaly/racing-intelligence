@@ -64,6 +64,40 @@ export async function commitGovernedWrite(db: D1Database, write: GovernedWrite):
 }
 
 /**
+ * Records a run that was refused before any domain write was attempted.
+ *
+ * A refusal for a missing schema prerequisite is not a validation error — the
+ * payload was good and the caller was authorized — and it is not a rolled-back
+ * batch either, because nothing was sent. Without a row here the attempt leaves
+ * no trace at all, and the operator sees only a 503 with no record of how often
+ * it has happened or when it started.
+ *
+ * Opens and closes the run in two statements rather than inserting a terminal
+ * row directly, so a refused run carries the same shape as a failed one and the
+ * same `error_summary` column explains it.
+ *
+ * Never throws, for the reason {@link recordRunFailure} does not: the refusal is
+ * the outcome the caller has to report, and losing its audit row must not
+ * replace it with a different error.
+ *
+ * @returns whether the refusal was recorded.
+ */
+export async function recordRefusedRun(
+  db: D1Database,
+  write: Pick<GovernedWrite, 'runId' | 'runType' | 'startedAt' | 'inputAsOf' | 'errorSummary'>,
+): Promise<boolean> {
+  try {
+    await db
+      .prepare(OPEN_RUN)
+      .bind(write.runId, write.runType, write.startedAt, 'running', write.inputAsOf)
+      .run();
+  } catch {
+    return false;
+  }
+  return recordRunFailure(db, write.runId, write.errorSummary);
+}
+
+/**
  * Closes a run as failed. Never throws: losing the audit row must not replace
  * the original failure with a different one.
  *
