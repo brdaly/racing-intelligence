@@ -18,3 +18,10 @@ overrides:
   "source-map-js@<1.2.2": 1.2.2 # GHSA-68fv-2mgg-jv7q
   "ws@>=8.0.0 <8.23.4": 8.23.4 # GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525
   "zod@>=4.0.0 <4.6.6": 4.6.6 # GHSA-mrhx-c7xc-m3w5
+  # Not an advisory. `vite` and `@tailwindcss/postcss` pin different patches of
+  # postcss, and TypeScript compares the two `Plugin` types structurally through
+  # `Result.lastPlugin`, which refers back to `Plugin`. The recursion exhausts
+  # the comparison budget, so `css.postcss.plugins: [tailwindcss()]` in
+  # `vite.config.ts` fails to typecheck with TS2321 and TS2322 whenever the two
+  # resolve apart. One copy of postcss means one `Plugin` type and no skew.
+  "postcss@>=8.5.0 <8.5.35": 8.5.35
