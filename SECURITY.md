@@ -51,8 +51,11 @@ is coordinated after a fix; no response or remediation SLA is offered.
 - Error responses on the write paths are generic by design and never relay
   database detail.
 - Secrets live in the hosting environment, never in source control.
-- CI runs `pnpm run audit` over the whole tree and `pnpm run audit:prod` over
-  the deployed dependency set on every push and pull request.
+- Pull requests and pushes to `main` run `pnpm run audit:prod`. A high or
+  critical production advisory fails the `validate` check.
+- The scheduled full audit runs on `main` each Monday at 13:27 UTC, including
+  build tools. Findings open or update one issue with counts and a run link.
+  A clean report closes the issue. An audit error leaves it unchanged.
 
 ## Scope reminders
 
